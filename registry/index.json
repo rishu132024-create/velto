@@ -1,0 +1,22 @@
+{
+  "registry": {
+    "name": "Velto Package Registry",
+    "version": "1.0.0"
+  },
+  "packages": [
+    {
+      "name": "hello_package",
+      "version": "0.2.0",
+      "description": "A sample Velto package",
+      "author": "Velto Developer",
+      "path": "examples/packages/hello_package"
+    },
+    {
+      "name": "math_package",
+      "version": "1.0.0",
+      "description": "A sample math package",
+      "author": "Velto Developer",
+      "path": "examples/packages/math_package"
+    }
+  ]
+}

@@ -665,6 +665,20 @@ class Parser:
 
         return self.parse_postfix()
 
+    def get_call_name(self, node):
+        if isinstance(node, IdentifierNode):
+            return node.name
+
+        if isinstance(node, IndexNode):
+            if isinstance(node.index, StringNode):
+                parent = self.get_call_name(node.value)
+                return parent + "." + node.index.value
+
+        raise ParserError(
+            "Invalid function call",
+            getattr(node, "line", None)
+        )
+
     def parse_postfix(self):
         node = self.parse_primary()
 
@@ -752,14 +766,14 @@ class Parser:
 
                 if isinstance(node, IdentifierNode):
                     node = CallNode(
-                        node.name,
+                    self.get_call_name(node),
                         arguments,
                         node.line,
                         keyword_arguments
                     )
                 else:
                     node = CallNode(
-                        getattr(node, "name", ""),
+                        self.get_call_name(node),
                         arguments,
                         getattr(node, "line", None),
                         keyword_arguments

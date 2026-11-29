@@ -1,0 +1,10 @@
+[project]
+name = "hello_package"
+version = "0.2.0"
+description = "A sample Velto package"
+author = "Velto Developer"
+language = "velto"
+entry = "src/main.vlt"
+
+[dependencies]
+math_package = "1.0.0"

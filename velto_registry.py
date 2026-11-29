@@ -1,86 +1,147 @@
 import json
-import os
+import sys
+from pathlib import Path
 
-REGISTRY_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "registry"
-)
 
-INDEX_FILE = os.path.join(
-    REGISTRY_DIR,
-    "index",
-    "packages.json"
-)
+def get_registry_path():
+    return Path(__file__).resolve().parent / "registry" / "index.json"
 
-def load_index():
-    if not os.path.isfile(INDEX_FILE):
-        return {"packages": []}
 
-    with open(
-        INDEX_FILE,
-        "r",
-        encoding="utf-8"
-    ) as file:
-        return json.load(file)
+def load_registry():
+    path = get_registry_path()
 
-def search_packages(query=""):
-    data = load_index()
+    if not path.is_file():
+        raise FileNotFoundError("Registry database not found")
 
-    query = query.lower()
+    with path.open("r", encoding="utf-8") as file:
+        data = json.load(file)
 
-    results = []
+    if not isinstance(data, dict):
+        raise ValueError("Invalid registry format")
 
-    for package in data.get("packages", []):
-        name = package.get("name", "").lower()
-        description = package.get(
-            "description",
-            ""
-        ).lower()
+    packages = data.get("packages")
 
-        if (
-            not query
-            or query in name
-            or query in description
-        ):
-            results.append(package)
+    if not isinstance(packages, list):
+        raise ValueError("Invalid packages list")
 
-    return results
+    return data
 
-def show_packages(query=""):
-    results = search_packages(query)
 
-    if not results:
-        print("No packages found")
+def list_packages():
+    data = load_registry()
+    packages = data["packages"]
+
+    print(data.get("registry", {}).get("name", "Velto Registry"))
+    print()
+
+    if not packages:
+        print("No packages registered")
         return 0
 
-    print("Velto packages:")
+    print("Available packages:")
 
-    for package in results:
-        name = package.get("name", "")
-        version = package.get("version", "")
-        description = package.get(
-            "description",
-            ""
-        )
-
+    for package in packages:
         print(
-            name
+            package["name"]
             + " "
-            + version
-            + " - "
-            + description
+            + package["version"]
         )
 
     return 0
 
+
+def search_packages(query):
+    data = load_registry()
+    query = query.lower()
+
+    results = []
+
+    for package in data["packages"]:
+        name = str(package.get("name", ""))
+        description = str(package.get("description", ""))
+
+        if query in name.lower() or query in description.lower():
+            results.append(package)
+
+    if not results:
+        print("No matching packages found")
+        return 0
+
+    print("Search results:")
+
+    for package in results:
+        print()
+        print("Name:", package.get("name", ""))
+        print("Version:", package.get("version", ""))
+        print("Description:", package.get("description", ""))
+
+    return 0
+
+
+def package_info(name):
+    data = load_registry()
+
+    for package in data["packages"]:
+        if package.get("name") == name:
+            print("Package information")
+            print("Name:", package.get("name", ""))
+            print("Version:", package.get("version", ""))
+            print("Description:", package.get("description", ""))
+            print("Author:", package.get("author", ""))
+            print("Source:", package.get("path", ""))
+            return 0
+
+    print("Package not found:", name)
+    return 1
+
+
+def show_help():
+    print("Velto Package Registry")
+    print()
+    print("Commands:")
+    print("  list")
+    print("  search <keyword>")
+    print("  info <package-name>")
+    print("  help")
+
+
+def main():
+    if len(sys.argv) < 2:
+        show_help()
+        return 0
+
+    command = sys.argv[1]
+
+    try:
+        if command == "list":
+            return list_packages()
+
+        if command == "search":
+            if len(sys.argv) < 3:
+                print("Search keyword is required")
+                return 1
+
+            return search_packages(" ".join(sys.argv[2:]))
+
+        if command == "info":
+            if len(sys.argv) < 3:
+                print("Package name is required")
+                return 1
+
+            return package_info(sys.argv[2])
+
+        if command in ("help", "--help", "-h"):
+            show_help()
+            return 0
+
+        print("Unknown registry command")
+        show_help()
+        return 1
+
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print("Velto Registry Error:", error)
+        return 1
+
+
 if __name__ == "__main__":
-    import sys
-
-    query = ""
-
-    if len(sys.argv) > 1:
-        query = sys.argv[1]
-
-    raise SystemExit(
-        show_packages(query)
-    )
+    sys.exit(main())

@@ -1,0 +1,3 @@
+say "Initializing hello_package"
+say "Package: hello_package"
+say "Version: 0.1.0"

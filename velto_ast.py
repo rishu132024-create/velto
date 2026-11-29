@@ -649,40 +649,80 @@ class ASTInterpreter:
         )
 
     def import_module(self, node):
-        module_name = node.name
+        module_name = node.module
 
         if module_name in self.modules:
             return
 
-        module_path = (
-            Path("examples")
-            / f"{module_name}.vlt"
-        )
-
-        if not module_path.exists():
-            self.error(
-                f"Module not found: {module_name}",
-                node
-            )
+        module_path = None
+        package_dir = None
 
         try:
-            source = module_path.read_text(
-                encoding="utf-8"
-            )
+            from velto_config import find_config, read_config
 
+            config_path = find_config()
+
+            if config_path is not None:
+                project_root = Path(config_path).parent
+                candidate = (
+                    project_root
+                    / ".velto"
+                    / "packages"
+                    / module_name
+                )
+
+                if candidate.is_dir():
+                    package_dir = candidate
+                    package_config_path = candidate / "velto.toml"
+
+                    if not package_config_path.is_file():
+                        self.error(
+                            f"Package manifest not found: {module_name}",
+                            node
+                        )
+
+                    package_config = read_config(
+                        str(package_config_path)
+                    )
+
+                    entry = package_config.get("entry", "src/main.vlt")
+                    module_path = candidate / entry
+
+                    if not module_path.is_file():
+                        self.error(
+                            f"Package entry file not found: {module_name}",
+                            node
+                        )
+
+            if module_path is None:
+                module_path = (
+                    Path(__file__).resolve().parent
+                    / "examples"
+                    / f"{module_name}.vlt"
+                )
+
+            if not module_path.is_file():
+                self.error(
+                    f"Module not found: {module_name}",
+                    node
+                )
+
+            source = module_path.read_text(encoding="utf-8")
             tokens = tokenize(source)
             tree = parse(tokens)
 
         except ParserError as error:
             self.error(
-                f"Module '{module_name}' parse error: "
-                f"{error.message}",
+                f"Module '{module_name}' parse error: {error.message}",
                 node
             )
 
+        except ASTInterpreterError:
+            raise
+
         except Exception as error:
             self.error(
-                f"Module '{module_name}' lexer error: {error}",
+                f"Module '{module_name}' import error: {error}",
                 node
             )
 
@@ -698,7 +738,6 @@ class ASTInterpreter:
             )
 
         module = Module(module_name)
-
         module.scope = module_interpreter.scope
         module.variables = dict(module.scope.values)
         module.functions = dict(module.scope.functions)

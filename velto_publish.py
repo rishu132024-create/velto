@@ -1,184 +1,129 @@
 import json
-import os
-import shutil
+import re
 import sys
+from pathlib import Path
 
-from velto_config import find_config, read_config
+from velto_config import read_config, validate_config
 
-VELTO_HOME = os.path.dirname(
-    os.path.abspath(__file__)
-)
+ROOT = Path(__file__).resolve().parent
+REGISTRY = ROOT / "registry" / "index.json"
 
-REGISTRY_DIR = os.path.join(
-    VELTO_HOME,
-    "registry"
-)
 
-PACKAGES_DIR = os.path.join(
-    REGISTRY_DIR,
-    "packages"
-)
-
-INDEX_FILE = os.path.join(
-    REGISTRY_DIR,
-    "index",
-    "packages.json"
-)
-
-def load_index():
-    if not os.path.isfile(INDEX_FILE):
-        return {"packages": []}
-
-    with open(
-        INDEX_FILE,
-        "r",
-        encoding="utf-8"
-    ) as file:
-        return json.load(file)
-
-def save_index(data):
-    os.makedirs(
-        os.path.dirname(INDEX_FILE),
-        exist_ok=True
+def valid_name(name):
+    return bool(name) and all(
+        character.isalnum() or character in "_-"
+        for character in name
     )
 
-    with open(
-        INDEX_FILE,
-        "w",
-        encoding="utf-8"
-    ) as file:
-        json.dump(
-            data,
-            file,
-            indent=4
-        )
 
-def publish():
-    config_path = find_config()
+def load_registry():
+    if not REGISTRY.is_file():
+        return {
+            "registry": {
+                "name": "Velto Package Registry",
+                "version": "1.0.0"
+            },
+            "packages": []
+        }
 
-    if config_path is None:
+    with REGISTRY.open("r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid registry format")
+
+    if not isinstance(data.get("packages"), list):
+        raise ValueError("Invalid packages list")
+
+    return data
+
+
+def publish(source):
+    package_path = Path(source).expanduser().resolve()
+
+    if not package_path.is_dir():
+        print("Velto Error: Package directory not found")
+        return 1
+
+    manifest = package_path / "velto.toml"
+
+    if not manifest.is_file():
         print("Velto Error: velto.toml not found")
         return 1
 
-    config = read_config(config_path)
+    config = read_config(str(manifest))
+    errors = validate_config(config)
 
-    name = config.get("name", "")
-    version = config.get(
-        "version",
-        "0.1.0"
-    )
-
-    if not name:
-        print("Velto Error: Package name is required")
+    if errors:
+        print("Velto Error:", "; ".join(errors))
         return 1
 
-    project_root = os.path.dirname(
-        os.path.abspath(config_path)
-    )
+    name = config["name"]
+    version = config["version"]
 
-    package_source = os.path.join(
-        project_root,
-        "src"
-    )
-
-    if not os.path.isdir(package_source):
-        print("Velto Error: src directory not found")
+    if not valid_name(name):
+        print("Velto Error: Invalid package name")
         return 1
 
-    package_directory = os.path.join(
-        PACKAGES_DIR,
-        name
-    )
-
-    version_directory = os.path.join(
-        package_directory,
-        version
-    )
-
-    if os.path.exists(version_directory):
-        print(
-            "Velto Error: Package version already exists"
-        )
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        print("Velto Error: Invalid version format")
         return 1
 
-    os.makedirs(
-        package_directory,
-        exist_ok=True
-    )
+    if not (package_path / config["entry"]).is_file():
+        print("Velto Error: Package entry file not found")
+        return 1
 
-    shutil.copytree(
-        package_source,
-        version_directory
-    )
+    try:
+        relative_path = package_path.relative_to(ROOT)
+    except ValueError:
+        print("Velto Error: Package must be inside the Velto project")
+        return 1
 
-    metadata = {
-        "name": name,
-        "version": version,
-        "language": config.get(
-            "language",
-            "velto"
-        ),
-        "entry": "src"
-    }
+    data = load_registry()
 
-    metadata_file = os.path.join(
-        version_directory,
-        "package.json"
-    )
-
-    with open(
-        metadata_file,
-        "w",
-        encoding="utf-8"
-    ) as file:
-        json.dump(
-            metadata,
-            file,
-            indent=4
-        )
-
-    index = load_index()
-
-    packages = index.setdefault(
-        "packages",
-        []
-    )
-
-    packages = [
-        package
-        for package in packages
-        if not (
+    for package in data["packages"]:
+        if (
             package.get("name") == name
             and package.get("version") == version
-        )
-    ]
+        ):
+            print("Velto Error: This package version is already published")
+            return 1
 
-    packages.append(
-        {
-            "name": name,
-            "version": version,
-            "description": "Velto package"
-        }
-    )
+    data["packages"].append({
+        "name": name,
+        "version": version,
+        "description": config["description"],
+        "author": config["author"],
+        "path": relative_path.as_posix()
+    })
 
-    index["packages"] = sorted(
-        packages,
-        key=lambda package: (
-            package.get("name", ""),
-            package.get("version", "")
-        )
-    )
+    REGISTRY.parent.mkdir(parents=True, exist_ok=True)
+    temporary = REGISTRY.with_suffix(".tmp")
 
-    save_index(index)
+    with temporary.open("w", encoding="utf-8") as file:
+        json.dump(data, file, indent=2)
+        file.write("\n")
 
-    print(
-        "Published package: "
-        + name
-        + " "
-        + version
-    )
+    temporary.replace(REGISTRY)
+
+    print("Package published successfully")
+    print("Name:", name)
+    print("Version:", version)
 
     return 0
 
+
+def main():
+    if len(sys.argv) != 2:
+        print("Usage: python velto_publish.py <package-directory>")
+        return 1
+
+    try:
+        return publish(sys.argv[1])
+    except Exception as error:
+        print("Velto Publish Error:", error)
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(publish())
+    sys.exit(main())

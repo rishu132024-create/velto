@@ -1,0 +1,9 @@
+[project]
+name = "velto"
+version = "0.1.0"
+description = "Velto programming language project"
+author = "Velto Developer"
+language = "velto"
+entry = "velto_cli.py"
+
+[dependencies]

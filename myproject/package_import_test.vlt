@@ -1,0 +1,3 @@
+import hello_package
+
+say "Package imported successfully"

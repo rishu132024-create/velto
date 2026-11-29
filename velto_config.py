@@ -20,7 +20,10 @@ def read_config(path):
     config = {
         "name": "",
         "version": "0.1.0",
+        "description": "",
+        "author": "",
         "language": "velto",
+        "entry": "src/main.vlt",
         "dependencies": {}
     }
 
@@ -30,7 +33,7 @@ def read_config(path):
         for raw_line in file:
             line = raw_line.strip()
 
-            if not line:
+            if not line or line.startswith("#"):
                 continue
 
             if line.startswith("[") and line.endswith("]"):
@@ -46,12 +49,28 @@ def read_config(path):
 
             if value.startswith('"') and value.endswith('"'):
                 value = value[1:-1]
+            elif value.startswith("'") and value.endswith("'"):
+                value = value[1:-1]
 
             if section == "project":
-                if key in config:
+                if key in config and key != "dependencies":
                     config[key] = value
 
             elif section == "dependencies":
                 config["dependencies"][key] = value
 
     return config
+
+def validate_config(config):
+    errors = []
+
+    if not config.get("name"):
+        errors.append("Project name is required")
+
+    if not config.get("version"):
+        errors.append("Project version is required")
+
+    if not config.get("entry"):
+        errors.append("Project entry file is required")
+
+    return errors
