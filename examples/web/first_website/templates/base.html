@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>{% block title %}Velto Website{% endblock %}</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <h1>Velto Web</h1>
+    </header>
+
+    <main>
+        {% block content %}
+        Default content
+        {% endblock %}
+    </main>
+</body>
+</html>

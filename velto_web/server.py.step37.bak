@@ -1,0 +1,195 @@
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import unquote
+
+from .request import Request
+from .response import Response
+from .static import StaticFiles
+from .config import WebConfig
+from .router import Router
+
+
+class VeltoServer:
+    def __init__(
+        self,
+        host="127.0.0.1",
+        port=8000,
+        public_dir="public",
+        max_request_size=1024 * 1024
+    ):
+        self.config = WebConfig(
+            host,
+            port,
+            public_dir,
+            max_request_size
+        )
+
+        self.host = self.config.host
+        self.port = self.config.port
+        self.public_dir = Path(self.config.public_dir).resolve()
+        self.router = Router()
+        self.static = StaticFiles(self.public_dir)
+
+    def get(self, path, handler=None):
+        def decorator(function):
+            self.router.get(path, function)
+            return function
+
+        if handler is None:
+            return decorator
+
+        self.router.get(path, handler)
+        return handler
+
+    def post(self, path, handler=None):
+        def decorator(function):
+            self.router.post(path, function)
+            return function
+
+        if handler is None:
+            return decorator
+
+        self.router.post(path, handler)
+        return handler
+
+    def start(self):
+        server_instance = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def send_result(self, result):
+                if not isinstance(result, Response):
+                    result = Response.html(str(result))
+                result.send(self)
+
+            def do_GET(self):
+                request = Request(self)
+                resolved = server_instance.router.resolve(
+                    "GET", request.path
+                )
+
+                if resolved:
+                    route, request.params = resolved
+
+                    try:
+                        self.send_result(route(request))
+                    except Exception:
+                        Response.text(
+                            "Internal Server Error", 500
+                        ).send(self)
+                    return
+
+                allowed = server_instance.router.allowed_methods(
+                    request.path
+                )
+
+                if allowed:
+                    self.send_response(405)
+                    self.send_header("Allow", ", ".join(allowed))
+                    self.end_headers()
+                    return
+
+                relative = unquote(request.path.lstrip("/")) or "index.html"
+                file_path = server_instance.static.get_file(relative)
+
+                if file_path is None:
+                    Response.text("Not Found", 404).send(self)
+                    return
+
+                try:
+                    body = file_path.read_bytes()
+                    content_type = server_instance.static.content_type(
+                        file_path
+                    )
+                    Response(body, 200, content_type).send(self)
+                except OSError:
+                    Response.text(
+                        "Internal Server Error", 500
+                    ).send(self)
+
+            def do_POST(self):
+                request = Request(self)
+                resolved = server_instance.router.resolve(
+                    "POST", request.path
+                )
+
+                if resolved is None:
+                    allowed = server_instance.router.allowed_methods(
+                        request.path
+                    )
+
+                    if allowed:
+                        self.send_response(405)
+                        self.send_header("Allow", ", ".join(allowed))
+                        self.end_headers()
+                    else:
+                        Response.text("Not Found", 404).send(self)
+                    return
+
+                route, request.params = resolved
+
+                try:
+                    raw_length = self.headers.get("Content-Length")
+
+                    if raw_length is None:
+                        Response.text(
+                            "Content-Length required", 411
+                        ).send(self)
+                        return
+
+                    length = int(raw_length)
+
+                    if length < 0:
+                        Response.text(
+                            "Invalid request size", 400
+                        ).send(self)
+                        return
+
+                    if length > server_instance.config.max_request_size:
+                        Response.text(
+                            "Request too large", 413
+                        ).send(self)
+                        return
+
+                    request.body = self.rfile.read(length)
+
+                    if len(request.body) != length:
+                        Response.text(
+                            "Incomplete request body", 400
+                        ).send(self)
+                        return
+
+                    self.send_result(route(request))
+
+                except ValueError:
+                    Response.text("Invalid request", 400).send(self)
+                except Exception:
+                    Response.text(
+                        "Internal Server Error", 500
+                    ).send(self)
+
+            def log_message(self, format, *args):
+                print("Velto:", format % args)
+
+        class VeltoHTTPServer(ThreadingHTTPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+
+        server = VeltoHTTPServer(
+            (self.host, self.port),
+            Handler
+        )
+
+        print(
+            "Velto Web Server running at http://{}:{}".format(
+                self.host, self.port
+            )
+        )
+        print("Dynamic URL routing enabled")
+        print("Press CTRL+C to stop")
+
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nVelto Web Server stopped")
+        finally:
+            server.server_close()

@@ -1,0 +1,107 @@
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import unquote
+from .request import Request
+from .response import Response
+from .static import StaticFiles
+
+class VeltoServer:
+    def __init__(self, host="127.0.0.1", port=8000, public_dir="public"):
+        self.host = host
+        self.port = port
+        self.public_dir = Path(public_dir).resolve()
+        self.routes = {}
+        self.post_routes = {}
+        self.static = StaticFiles(self.public_dir)
+
+    def get(self, path, handler=None):
+        def decorator(function):
+            self.routes[("GET", path)] = function
+            return function
+
+        if handler is None:
+            return decorator
+
+        self.routes[("GET", path)] = handler
+        return handler
+
+    def post(self, path, handler=None):
+        def decorator(function):
+            self.post_routes[("POST", path)] = function
+            return function
+
+        if handler is None:
+            return decorator
+
+        self.post_routes[("POST", path)] = handler
+        return handler
+
+    def start(self):
+        server_instance = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                request = Request(self)
+                route = server_instance.routes.get(("GET", request.path))
+
+                if route:
+                    try:
+                        result = route(request)
+                        if not isinstance(result, Response):
+                            result = Response.html(str(result))
+                        result.send(self)
+                    except Exception:
+                        Response.text("Internal Server Error", 500).send(self)
+                    return
+
+                relative = unquote(request.path.lstrip("/")) or "index.html"
+                file_path = server_instance.static.get_file(relative)
+
+                if file_path is None:
+                    Response.text("Not Found", 404).send(self)
+                    return
+
+                body = file_path.read_bytes()
+                content_type = server_instance.static.content_type(file_path)
+                Response(body, 200, content_type).send(self)
+
+            def do_POST(self):
+                request = Request(self)
+                route = server_instance.post_routes.get(("POST", request.path))
+
+                if route is None:
+                    Response.text("Not Found", 404).send(self)
+                    return
+
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+
+                    if length < 0 or length > 1024 * 1024:
+                        Response.text("Request too large", 413).send(self)
+                        return
+
+                    request.body = self.rfile.read(length)
+                    result = route(request)
+
+                    if not isinstance(result, Response):
+                        result = Response.json(result)
+
+                    result.send(self)
+                except Exception:
+                    Response.text("Internal Server Error", 500).send(self)
+
+            def log_message(self, format, *args):
+                print("Velto:", format % args)
+
+        server = HTTPServer((self.host, self.port), Handler)
+
+        print("Velto Web Server running at http://{}:{}".format(
+            self.host, self.port
+        ))
+
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nVelto Web Server stopped")
+        finally:
+            server.server_close()

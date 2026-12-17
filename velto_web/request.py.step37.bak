@@ -1,0 +1,18 @@
+import json
+from urllib.parse import urlparse, parse_qs, unquote
+
+class Request:
+    def __init__(self, handler):
+        parsed = urlparse(handler.path)
+        self.method = handler.command
+        self.path = unquote(parsed.path)
+        self.query = parse_qs(parsed.query)
+        self.headers = handler.headers
+        self.body = b""
+        self.params = {}
+
+    def json(self):
+        if not self.body:
+            return {}
+
+        return json.loads(self.body.decode("utf-8"))

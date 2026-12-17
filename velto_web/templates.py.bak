@@ -1,0 +1,29 @@
+import re
+from pathlib import Path
+from html import escape
+
+class TemplateEngine:
+    def __init__(self, template_dir="templates"):
+        self.template_dir = Path(template_dir).resolve()
+
+    def render(self, filename, context=None):
+        context = context or {}
+        path = (self.template_dir / filename).resolve()
+
+        if not path.is_relative_to(self.template_dir):
+            raise ValueError("Invalid template path")
+
+        if not path.is_file():
+            raise FileNotFoundError("Template not found: " + filename)
+
+        content = path.read_text(encoding="utf-8")
+
+        def replace(match):
+            key = match.group(1).strip()
+
+            if key not in context:
+                return ""
+
+            return escape(str(context[key]))
+
+        return re.sub(r"\{\{\s*(.*?)\s*\}\}", replace, content)

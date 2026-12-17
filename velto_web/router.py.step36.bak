@@ -1,0 +1,9 @@
+class Router:
+    def __init__(self):
+        self.routes = {}
+
+    def get(self, path, handler):
+        self.routes[("GET", path)] = handler
+
+    def resolve(self, method, path):
+        return self.routes.get((method, path))

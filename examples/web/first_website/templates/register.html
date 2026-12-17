@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Velto Registration</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <h1>User Registration</h1>
+
+    {% if error %}
+    <p>{{ error }}</p>
+    {% endif %}
+
+    <form action="/register" method="POST">
+        <label>Name</label>
+        <input type="text" name="name" required>
+
+        <label>Email</label>
+        <input type="email" name="email" required>
+
+        <label>Age</label>
+        <input type="number" name="age" required>
+
+        <button type="submit">Register</button>
+    </form>
+</body>
+</html>
