@@ -8,6 +8,12 @@ from velto_bot.handlers import (
 )
 from velto_bot.telegram import TelegramClient, TelegramAPIError
 from velto_bot.commands import send_reply, create_help_text
+from velto_bot.keyboards import InlineKeyboard, InlineKeyboardButton
+from velto_bot.callbacks import (
+    CallbackQuery,
+    CallbackHandler,
+    CallbackRouter
+)
 
 __all__ = [
     "Bot",
@@ -20,5 +26,10 @@ __all__ = [
     "TelegramClient",
     "TelegramAPIError",
     "send_reply",
-    "create_help_text"
+    "create_help_text",
+    "InlineKeyboard",
+    "InlineKeyboardButton",
+    "CallbackQuery",
+    "CallbackHandler",
+    "CallbackRouter"
 ]

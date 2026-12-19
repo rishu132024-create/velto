@@ -95,37 +95,36 @@ class TelegramClient:
         if not isinstance(chat_id, (int, str)) or isinstance(chat_id, bool):
             raise ValueError("Invalid chat ID")
 
-        if not isinstance(text, str) or not text:
+        if not text or not isinstance(text, str):
             raise ValueError("Message text is required")
+
+        allowed_options = {
+            "parse_mode",
+            "disable_notification",
+            "protect_content",
+            "reply_to_message_id",
+            "reply_markup"
+        }
 
         params = {
             "chat_id": chat_id,
             "text": text
         }
 
-        allowed_options = {
-            "parse_mode",
-            "disable_notification",
-            "protect_content",
-            "reply_to_message_id"
-        }
-
         for key, value in options.items():
             if key not in allowed_options:
                 raise ValueError(f"Unsupported option: {key}")
+
+            if key == "reply_markup" and hasattr(value, "to_dict"):
+                value = value.to_dict()
 
             params[key] = value
 
         return self.request("sendMessage", params)
 
-    def get_updates(
-        self,
-        offset=None,
-        timeout=0,
-        allowed_updates=None
-    ):
+    def get_updates(self, offset=None, timeout=0, allowed_updates=None):
         if not isinstance(timeout, int) or timeout < 0:
-            raise ValueError("Update timeout must be a non-negative integer")
+            raise ValueError("Update timeout must be non-negative")
 
         params = {"timeout": timeout}
 
@@ -138,3 +137,41 @@ class TelegramClient:
             params["allowed_updates"] = allowed_updates
 
         return self.request("getUpdates", params)
+
+    def answer_callback_query(
+        self,
+        callback_query_id,
+        text=None,
+        show_alert=False
+    ):
+        if not isinstance(callback_query_id, str) or not callback_query_id:
+            raise ValueError("Callback query ID is required")
+
+        params = {
+            "callback_query_id": callback_query_id,
+            "show_alert": show_alert
+        }
+
+        if text is not None:
+            params["text"] = text
+
+        return self.request("answerCallbackQuery", params)
+
+    def edit_message_reply_markup(
+        self,
+        chat_id,
+        message_id,
+        reply_markup=None
+    ):
+        params = {
+            "chat_id": chat_id,
+            "message_id": message_id
+        }
+
+        if reply_markup is not None:
+            if hasattr(reply_markup, "to_dict"):
+                reply_markup = reply_markup.to_dict()
+
+            params["reply_markup"] = reply_markup
+
+        return self.request("editMessageReplyMarkup", params)
