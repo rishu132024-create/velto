@@ -14,6 +14,7 @@ from velto_bot.callbacks import (
     CallbackHandler,
     CallbackRouter
 )
+from velto_bot.files import TelegramFileManager
 
 __all__ = [
     "Bot",
@@ -31,5 +32,6 @@ __all__ = [
     "InlineKeyboardButton",
     "CallbackQuery",
     "CallbackHandler",
-    "CallbackRouter"
+    "CallbackRouter",
+    "TelegramFileManager"
 ]
