@@ -3,9 +3,11 @@ from velto_bot.models import Message, Update
 from velto_bot.handlers import (
     CommandHandler,
     MessageHandler,
-    ContentHandler
+    ContentHandler,
+    UnknownCommandHandler
 )
 from velto_bot.telegram import TelegramClient, TelegramAPIError
+from velto_bot.commands import send_reply, create_help_text
 
 __all__ = [
     "Bot",
@@ -14,6 +16,9 @@ __all__ = [
     "CommandHandler",
     "MessageHandler",
     "ContentHandler",
+    "UnknownCommandHandler",
     "TelegramClient",
-    "TelegramAPIError"
+    "TelegramAPIError",
+    "send_reply",
+    "create_help_text"
 ]
