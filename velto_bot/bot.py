@@ -8,8 +8,11 @@ class Bot:
         self.handlers = []
 
     def add_handler(self, handler):
-        if not hasattr(handler, "check") or not hasattr(handler, "handle"):
-            raise TypeError("Invalid handler")
+        if not callable(getattr(handler, "check", None)):
+            raise TypeError("Invalid handler: check() is required")
+
+        if not callable(getattr(handler, "handle", None)):
+            raise TypeError("Invalid handler: handle() is required")
 
         self.handlers.append(handler)
         return handler

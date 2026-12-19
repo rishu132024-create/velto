@@ -24,8 +24,7 @@ class CommandHandler:
 
     def handle(self, message):
         parts = message.text.strip().split()
-        args = parts[1:]
-        return self.callback(message, args)
+        return self.callback(message, parts[1:])
 
 
 class MessageHandler:
@@ -48,3 +47,33 @@ class MessageHandler:
     def handle(self, message):
         return self.callback(message)
 
+
+class ContentHandler:
+    SUPPORTED_TYPES = {
+        "text",
+        "photo",
+        "document",
+        "sticker",
+        "location",
+        "contact",
+        "unknown"
+    }
+
+    def __init__(self, message_type, callback):
+        if message_type not in self.SUPPORTED_TYPES:
+            raise ValueError("Unsupported message type")
+
+        if not callable(callback):
+            raise ValueError("Callback must be callable")
+
+        self.message_type = message_type
+        self.callback = callback
+
+    def check(self, message):
+        return (
+            message is not None
+            and message.message_type == self.message_type
+        )
+
+    def handle(self, message):
+        return self.callback(message)
